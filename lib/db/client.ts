@@ -25,9 +25,14 @@ export function openDatabase(filename: string): AppDb {
   return { sqlite, db };
 }
 
+function databasePath(): string {
+  if (process.env.VERCEL) return path.join("/tmp", "rentrecon.db");
+  return path.join(process.cwd(), "data", "rentrecon.db");
+}
+
 export function getApp(): AppDb {
   if (!globalStore.rentrecon) {
-    const file = path.join(process.cwd(), "data", "rentrecon.db");
+    const file = databasePath();
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const app = openDatabase(file);
     const count = app.sqlite.prepare("SELECT count(*) AS n FROM tenants").get() as { n: number };
