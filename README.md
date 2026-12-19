@@ -24,11 +24,13 @@ Copy `.env.example` to `.env.local` when you want live investigations and messag
 
 ```bash
 BEDROCK_API_KEY=
-AWS_REGION=us-east-1
-BEDROCK_MODEL_ID=us.anthropic.claude-haiku-4-5-20251001-v1:0
+BEDROCK_BASE_URL=https://bedrock-mantle.ap-south-1.api.aws/v1
+BEDROCK_MODEL=openai.gpt-oss-120b
+BEDROCK_PROJECT_ID=default
+AWS_REGION=ap-south-1
 ```
 
-The SDK normally reads `AWS_BEARER_TOKEN_BEDROCK`. This app passes `BEDROCK_API_KEY` in as the API key so that name is the one that matters. If the account has not enabled the default Haiku profile, set `BEDROCK_MODEL_ID` to one it has. A rejected model id is traced and the payment stays uncredited.
+Live calls go to the Bedrock Mantle chat API. `BEDROCK_API_KEY` is sent as a bearer token, `BEDROCK_MODEL` selects the model, and `BEDROCK_PROJECT_ID` is sent as `OpenAI-Project`. `BEDROCK_BASE_URL` wins over `AWS_REGION`. A rejected model id is traced and the payment stays uncredited.
 
 ## What is allowed to call the model
 

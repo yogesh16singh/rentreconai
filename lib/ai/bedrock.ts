@@ -1,5 +1,5 @@
 import { generateText, hasToolCall, stepCountIs, tool } from "ai";
-import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
+import { createBedrockMantle } from "@ai-sdk/amazon-bedrock/mantle";
 import { z } from "zod";
 import type { AppDb } from "@/lib/db/client";
 import { applyPlaceholders, templateDrafts, type DraftFacts, type Language } from "@/lib/ai/draft";
@@ -13,22 +13,25 @@ import { executeTool } from "@/lib/ai/tools";
 import { recommendationSchema } from "@/lib/ai/guard";
 import { recordTrace } from "@/lib/traces";
 
-export const DEFAULT_MODEL_ID = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
+export const DEFAULT_MODEL_ID = "openai.gpt-oss-120b";
 
 export function bedrockConfigured(): boolean {
   return Boolean(process.env.BEDROCK_API_KEY?.trim());
 }
 
 export function modelId(): string {
-  return process.env.BEDROCK_MODEL_ID?.trim() || DEFAULT_MODEL_ID;
+  return process.env.BEDROCK_MODEL?.trim() || process.env.BEDROCK_MODEL_ID?.trim() || DEFAULT_MODEL_ID;
 }
 
 function bedrock() {
   const apiKey = process.env.BEDROCK_API_KEY?.trim();
   if (!apiKey) throw new Error("BEDROCK_API_KEY is not set.");
-  return createAmazonBedrock({
+  const baseURL = process.env.BEDROCK_BASE_URL?.trim();
+  const projectId = process.env.BEDROCK_PROJECT_ID?.trim();
+  return createBedrockMantle({
     apiKey,
-    region: process.env.AWS_REGION?.trim() || "us-east-1",
+    ...(baseURL ? { baseURL } : { region: process.env.AWS_REGION?.trim() || "ap-south-1" }),
+    headers: projectId ? { "OpenAI-Project": projectId } : undefined,
   });
 }
 
