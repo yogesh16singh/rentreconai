@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# RentRecon AI
 
-## Getting Started
+Rent reconciliation for a synthetic Hyderabad portfolio in December 2026. Tenants pay by UPI, bank transfer, and Razorpay-style references. The app matches those payments to the rent ledger, holds anything ambiguous for a person, and drafts the tenant message.
 
-First, run the development server:
+The model never calculates a balance and never inserts a ledger row. `applyCredit` is the only write. It runs in an immediate SQLite transaction and uses the UTR as an idempotency key, so a second confirm does nothing.
+
+## Run
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). The database file is `data/rentrecon.db` and is created on first launch.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm test          # ledger guards and the fixture suite
+pnpm eval          # the same suite, which is what the Evaluations page runs
+pnpm eval:live     # one live Bedrock investigation, refuses to run without a key
+pnpm db:seed       # rebuild the demo portfolio
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Copy `.env.example` to `.env.local` when you want live investigations and message rewrites:
 
-## Learn More
+```bash
+BEDROCK_API_KEY=
+AWS_REGION=us-east-1
+BEDROCK_MODEL_ID=us.anthropic.claude-haiku-4-5-20251001-v1:0
+```
 
-To learn more about Next.js, take a look at the following resources:
+The SDK normally reads `AWS_BEARER_TOKEN_BEDROCK`. This app passes `BEDROCK_API_KEY` in as the API key so that name is the one that matters. If the account has not enabled the default Haiku profile, set `BEDROCK_MODEL_ID` to one it has. A rejected model id is traced and the payment stays uncredited.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## What is allowed to call the model
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Work | Who does it |
+| --- | --- |
+| Outstanding rent, duplicate UTRs, verified references, late fees, ledger writes | Code and SQL |
+| Messy payer names, surname collisions, identical open amounts | Bedrock, read-only tools, then a person |
+| Lease clauses | Extracted once, validated, then loaded by tenant and clause type |
+| English, Hindi, and Hinglish wording | Bedrock, with a template if the call fails or invents an amount |
 
-## Deploy on Vercel
+Read tools are `getOutstanding`, `searchTenantsByName`, `getLeaseClauses`, and `listCandidatesByAmount`. The model finishes by calling `submitRecommendation`. There is no write tool. Lease clauses that look like instructions are stored and are not returned to the model.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Pages
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Overview: expected rent, reconciled total, unmatched payments, blocked duplicates.
+- Transactions: CSV import. A sample file is at `/sample-statement.csv`.
+- Review: evidence, confirm, reject. Confirm is closed until a tenant is named.
+- Messages: confirmation, partial reminder, and unknown-sender drafts.
+- Evaluations: precision, recall, incorrect credits, duplicate prevention, human review, tool accuracy, latency, and estimated cost.
+
+## Moving the ledger to Postgres
+
+The money rules do not depend on SQLite. Keep a unique constraint on the UTR, and keep the credit in one transaction: lock the charge, insert the ledger row, reduce the outstanding balance, and treat a unique violation as "already credited." Clause retrieval stays a query by tenant and clause type. Embeddings are unnecessary for a few hundred short leases.
